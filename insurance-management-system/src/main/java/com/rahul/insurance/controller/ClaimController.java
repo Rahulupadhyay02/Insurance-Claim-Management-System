@@ -1,115 +1,118 @@
 package com.rahul.insurance.controller;
 
-import com.rahul.insurance.dto.ClaimRequest;
+import com.rahul.insurance.dto.*;
 import com.rahul.insurance.entity.Claim;
 import com.rahul.insurance.service.ClaimService;
+import com.rahul.insurance.service.DocumentService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
 
-/**
- * REST Controller for Claim management.
- *
- * Endpoints:
- *   POST  /api/claims                      - Submit a new claim (AI risk assessed)
- *   GET   /api/claims                      - List all claims
- *   GET   /api/claims/{id}                 - Get one claim
- *   PUT   /api/claims/{id}/approve         - Approve a claim
- *   PUT   /api/claims/{id}/reject          - Reject a claim
- *   GET   /api/claims/policy/{policyId}    - Claims by policy
- *   GET   /api/claims/status/{status}      - Claims by status
- *   GET   /api/claims/risk/{level}         - Claims by AI risk level
- */
 @RestController
 @RequestMapping("/api/claims")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
+@Tag(name = "Claims", description = "File, review and decide claims")
 public class ClaimController {
 
     private final ClaimService claimService;
+    private final DocumentService documentService;
 
+    /** Customers file on their own policies; admins may file on behalf of a customer. */
     @PostMapping
-    public ResponseEntity<Claim> submitClaim(@Valid @RequestBody ClaimRequest request) {
-        Claim claim = claimService.submitClaim(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(claim);
+    @PreAuthorize("hasAnyRole('CUSTOMER','ADMIN')")
+    public ResponseEntity<ClaimResponse> submitClaim(@Valid @RequestBody ClaimRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(claimService.submitClaim(request));
     }
 
+    /** Paged and filtered. Customers automatically get only their own claims. */
     @GetMapping
-    public ResponseEntity<List<Claim>> getAllClaims() {
-        return ResponseEntity.ok(claimService.getAllClaims());
+    public PageResponse<ClaimResponse> search(
+        @RequestParam(required = false) Claim.ClaimStatus status,
+        @RequestParam(required = false) Claim.RiskLevel risk,
+        @RequestParam(required = false) String q,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size,
+        @RequestParam(defaultValue = "createdAt") String sort,
+        @RequestParam(defaultValue = "desc") String direction) {
+        return claimService.search(status, risk, q, page, size, sort, direction);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Claim> getClaimById(@PathVariable Long id) {
-        return ResponseEntity.ok(claimService.getClaimById(id));
+    public ClaimResponse getClaim(@PathVariable Long id) {
+        return claimService.getClaim(id);
     }
 
-    /**
-     * Approve a claim.
-     * Request body: { "reviewNotes": "Claim is valid, documents verified" }
-     */
-    @PutMapping("/{id}/approve")
-    public ResponseEntity<Claim> approveClaim(
-        @PathVariable Long id,
-        @RequestBody(required = false) Map<String, String> body
-    ) {
-        String notes = (body != null) ? body.getOrDefault("reviewNotes", "") : "";
-        return ResponseEntity.ok(claimService.approveClaim(id, notes));
-    }
-
-    /**
-     * Reject a claim.
-     * Request body: { "reviewNotes": "Insufficient documentation provided" }
-     */
-    @PutMapping("/{id}/reject")
-    public ResponseEntity<Claim> rejectClaim(
-        @PathVariable Long id,
-        @RequestBody(required = false) Map<String, String> body
-    ) {
-        String notes = (body != null) ? body.getOrDefault("reviewNotes", "") : "";
-        return ResponseEntity.ok(claimService.rejectClaim(id, notes));
+    @GetMapping("/{id}/timeline")
+    public List<TimelineEvent> timeline(@PathVariable Long id) {
+        return claimService.getTimeline(id);
     }
 
     @GetMapping("/policy/{policyId}")
-    public ResponseEntity<List<Claim>> getClaimsByPolicy(@PathVariable Long policyId) {
-        return ResponseEntity.ok(claimService.getClaimsByPolicy(policyId));
+    public List<ClaimResponse> getClaimsByPolicy(@PathVariable Long policyId) {
+        return claimService.getClaimsByPolicy(policyId);
     }
 
-    @GetMapping("/status/{status}")
-    public ResponseEntity<List<Claim>> getClaimsByStatus(
-        @PathVariable Claim.ClaimStatus status
-    ) {
-        return ResponseEntity.ok(claimService.getClaimsByStatus(status));
+    @PutMapping("/{id}/start-review")
+    @PreAuthorize("hasAnyRole('ADJUSTER','ADMIN')")
+    public ClaimResponse startReview(@PathVariable Long id) {
+        return claimService.startReview(id);
     }
 
-    /**
-     * Filter claims by AI-assessed risk level (LOW / MEDIUM / HIGH).
-     */
-    @GetMapping("/risk/{level}")
-    public ResponseEntity<List<Claim>> getClaimsByRiskLevel(
-        @PathVariable Claim.RiskLevel level
-    ) {
-        return ResponseEntity.ok(claimService.getClaimsByRiskLevel(level));
+    @PutMapping("/{id}/approve")
+    @PreAuthorize("hasAnyRole('ADJUSTER','ADMIN')")
+    public ClaimResponse approve(@PathVariable Long id, @Valid @RequestBody ReviewRequest request) {
+        return claimService.approveClaim(id, request.reviewNotes());
     }
 
-    /**
-     * Recalculate risk using Dual-Branch Risk Engine for a specific claim.
-     */
+    @PutMapping("/{id}/reject")
+    @PreAuthorize("hasAnyRole('ADJUSTER','ADMIN')")
+    public ClaimResponse reject(@PathVariable Long id, @Valid @RequestBody ReviewRequest request) {
+        return claimService.rejectClaim(id, request.reviewNotes());
+    }
+
     @PostMapping("/{id}/recalculate-risk")
-    public ResponseEntity<Claim> recalculateRisk(@PathVariable Long id) {
-        return ResponseEntity.ok(claimService.recalculateRisk(id));
+    @PreAuthorize("hasAnyRole('ADJUSTER','ADMIN')")
+    public ClaimResponse recalculateRisk(@PathVariable Long id) {
+        return claimService.recalculateRisk(id);
     }
 
-    /**
-     * Recalculate risk for all legacy claims.
-     */
     @PostMapping("/recalculate-all")
-    public ResponseEntity<List<Claim>> recalculateAllClaimsRisk() {
-        return ResponseEntity.ok(claimService.recalculateAllClaimsRisk());
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Integer> recalculateAll() {
+        return Map.of("queued", claimService.recalculateUnscored());
+    }
+
+    // ── Documents ──────────────────────────────────────────────────────────
+
+    @PostMapping(value = "/{id}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DocumentResponse> upload(@PathVariable Long id, @RequestParam("file") MultipartFile file) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(documentService.upload(id, file));
+    }
+
+    @GetMapping("/{id}/documents")
+    public List<DocumentResponse> documents(@PathVariable Long id) {
+        return documentService.list(id);
+    }
+
+    /** Always sent as a download (attachment), never rendered inline by the browser. */
+    @GetMapping("/documents/{documentId}/download")
+    public ResponseEntity<byte[]> download(@PathVariable Long documentId) {
+        DocumentService.Download d = documentService.download(documentId);
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(d.contentType()))
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(d.fileName()).build().toString())
+            .header(HttpHeaders.CACHE_CONTROL, "no-store")
+            .body(d.data());
     }
 }
