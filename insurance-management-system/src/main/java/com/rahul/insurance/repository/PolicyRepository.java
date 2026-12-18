@@ -15,8 +15,23 @@ import java.util.Optional;
 @Repository
 public interface PolicyRepository extends JpaRepository<Policy, Long> {
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer"})
+    @Query("SELECT p FROM Policy p ORDER BY p.createdAt DESC")
+    List<Policy> findAllWithCustomer();
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer"})
+    @Query("SELECT p FROM Policy p WHERE p.id = :id")
+    java.util.Optional<Policy> findWithCustomerById(@Param("id") Long id);
+
     // Find all policies belonging to a specific customer
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer"})
     List<Policy> findByCustomerId(Long customerId);
+
+    long countByCustomerId(Long customerId);
+
+    long countByCustomerIdAndStatus(Long customerId, Policy.PolicyStatus status);
+
+    long countByStatus(Policy.PolicyStatus status);
 
     // Find by unique policy number
     Optional<Policy> findByPolicyNumber(String policyNumber);
