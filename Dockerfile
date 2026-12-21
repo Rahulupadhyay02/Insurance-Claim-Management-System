@@ -22,7 +22,7 @@ COPY --from=web /web/dist ./src/main/resources/static
 RUN mvn -q -B -DskipTests package && cp target/insurance-management-system-*.jar app.jar
 
 # ---- 3. Small runtime image ----
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 # Run as a normal user, never root.
 RUN addgroup -S app && adduser -S app -G app
