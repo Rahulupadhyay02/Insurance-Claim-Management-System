@@ -1,0 +1,48 @@
+# Start everything:   docker compose up --build
+# Then open:          http://localhost:8080
+# Settings come from .env (copy .env.example to .env first).
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: insurance_db
+      MYSQL_USER: ${MYSQL_USER:-icms}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Not published to the host: only the app can reach the database.
+
+  app:
+    build:
+      context: .
+      args:
+        VITE_SHOW_DEMO_LOGINS: ${APP_DEMO_DATA:-false}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: db
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: insurance_db
+      MYSQL_USER: ${MYSQL_USER:-icms}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      APP_CORS_ORIGINS: ${APP_CORS_ORIGINS:-http://localhost:8080}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      APP_DEMO_DATA: ${APP_DEMO_DATA:-false}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_API_MODEL: ${GROQ_API_MODEL:-openai/gpt-oss-120b}
+    ports:
+      - "8080:8080"
+
+volumes:
+  db-data:

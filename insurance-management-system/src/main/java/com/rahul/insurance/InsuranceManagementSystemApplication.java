@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 @SpringBootApplication
+@org.springframework.boot.context.properties.ConfigurationPropertiesScan
 public class InsuranceManagementSystemApplication {
 
 	public static void main(String[] args) {

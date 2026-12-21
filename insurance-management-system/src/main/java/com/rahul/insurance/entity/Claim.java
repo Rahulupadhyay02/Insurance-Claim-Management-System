@@ -87,6 +87,25 @@ public class Claim {
     private String llmEvidence;
 
     /**
+     * Full LLM result as JSON (credibility, tone, flags, model used).
+     */
+    @Column(name = "llm_details", columnDefinition = "TEXT")
+    private String llmDetails;
+
+    /**
+     * Background risk scoring state: PENDING, COMPLETED or FAILED.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "scoring_status", length = 20)
+    private ScoringStatus scoringStatus;
+
+    /**
+     * Email of the adjuster or admin who approved/rejected the claim.
+     */
+    @Column(name = "reviewed_by")
+    private String reviewedBy;
+
+    /**
      * Reason provided when approving or rejecting the claim.
      */
     @Column(columnDefinition = "TEXT")
@@ -107,39 +126,22 @@ public class Claim {
     @JsonBackReference("policy-claims")
     private Policy policy;
 
-    /**
-     * Expose safe policy details for client rendering without circular reference.
-     */
-    @com.fasterxml.jackson.annotation.JsonProperty("policyNumber")
-    public String getPolicyNumber() {
-        return policy != null ? policy.getPolicyNumber() : null;
-    }
-
-    @com.fasterxml.jackson.annotation.JsonProperty("policyType")
-    public String getPolicyType() {
-        return policy != null ? policy.getPolicyType() : null;
-    }
-
-    @com.fasterxml.jackson.annotation.JsonProperty("policyDetails")
-    public java.util.Map<String, Object> getPolicyDetails() {
-        if (policy == null) return null;
-        java.util.Map<String, Object> map = new java.util.LinkedHashMap<>();
-        map.put("id", policy.getId());
-        map.put("policyNumber", policy.getPolicyNumber());
-        map.put("policyType", policy.getPolicyType());
-        map.put("coverageAmount", policy.getCoverageAmount());
-        map.put("startDate", policy.getStartDate());
-        map.put("endDate", policy.getEndDate());
-        map.put("status", policy.getStatus());
-        return map;
-    }
-
     public enum ClaimStatus {
         PENDING, UNDER_REVIEW, APPROVED, REJECTED
     }
 
     public enum RiskLevel {
         LOW, MEDIUM, HIGH
+    }
+
+    public enum ScoringStatus {
+        PENDING, COMPLETED, FAILED
+    }
+
+    /** Older rows have no scoring status, so work it out from the score. */
+    public ScoringStatus effectiveScoringStatus() {
+        if (scoringStatus != null) return scoringStatus;
+        return riskScore != null ? ScoringStatus.COMPLETED : ScoringStatus.PENDING;
     }
 
     @PrePersist
