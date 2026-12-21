@@ -30,6 +30,7 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
         SELECT c FROM Claim c JOIN c.policy p JOIN p.customer cu
         WHERE (:customerId IS NULL OR cu.id = :customerId)
           AND (:status IS NULL OR c.status = :status)
+          AND (:openOnly = false OR c.status IN :openStatuses)
           AND (:risk IS NULL OR c.riskLevel = :risk)
           AND (:q IS NULL
                OR LOWER(c.description) LIKE LOWER(CONCAT('%', :q, '%'))
@@ -40,6 +41,7 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
         SELECT COUNT(c) FROM Claim c JOIN c.policy p JOIN p.customer cu
         WHERE (:customerId IS NULL OR cu.id = :customerId)
           AND (:status IS NULL OR c.status = :status)
+          AND (:openOnly = false OR c.status IN :openStatuses)
           AND (:risk IS NULL OR c.riskLevel = :risk)
           AND (:q IS NULL
                OR LOWER(c.description) LIKE LOWER(CONCAT('%', :q, '%'))
@@ -48,6 +50,8 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
         """)
     Page<Claim> search(@Param("customerId") Long customerId,
                        @Param("status") Claim.ClaimStatus status,
+                       @Param("openOnly") boolean openOnly,
+                       @Param("openStatuses") java.util.Collection<Claim.ClaimStatus> openStatuses,
                        @Param("risk") Claim.RiskLevel risk,
                        @Param("q") String q,
                        Pageable pageable);

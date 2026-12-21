@@ -35,10 +35,10 @@ public class ClaimController {
         return ResponseEntity.status(HttpStatus.CREATED).body(claimService.submitClaim(request));
     }
 
-    /** Paged and filtered. Customers automatically get only their own claims. */
+    /** Paged and filtered. status can be a claim status or OPEN. Customers only get their own claims. */
     @GetMapping
     public PageResponse<ClaimResponse> search(
-        @RequestParam(required = false) Claim.ClaimStatus status,
+        @RequestParam(required = false) String status,
         @RequestParam(required = false) Claim.RiskLevel risk,
         @RequestParam(required = false) String q,
         @RequestParam(defaultValue = "0") int page,

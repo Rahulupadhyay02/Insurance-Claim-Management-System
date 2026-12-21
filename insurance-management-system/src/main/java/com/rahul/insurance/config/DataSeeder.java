@@ -4,17 +4,17 @@ import com.rahul.insurance.entity.Claim;
 import com.rahul.insurance.entity.Customer;
 import com.rahul.insurance.entity.Policy;
 import com.rahul.insurance.entity.User;
+import com.rahul.insurance.repository.AuditLogRepository;
 import com.rahul.insurance.repository.ClaimRepository;
 import com.rahul.insurance.repository.CustomerRepository;
 import com.rahul.insurance.repository.PolicyRepository;
 import com.rahul.insurance.repository.UserRepository;
 import com.rahul.insurance.service.AuditService;
-import com.rahul.insurance.service.ClaimSubmittedEvent;
+import com.rahul.insurance.service.RiskScoringWorker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -47,16 +47,28 @@ public class DataSeeder implements ApplicationRunner {
     private final ClaimRepository claimRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
-    private final ApplicationEventPublisher events;
+    private final RiskScoringWorker riskScoringWorker;
+    private final AuditLogRepository auditLogRepository;
     private final TransactionTemplate tx;
 
     @Override
     public void run(ApplicationArguments args) {
         tx.executeWithoutResult(s -> bootstrapAdmin());
         if (props.seed().demoData()) {
-            List<Long> claimIds = tx.execute(s -> seedDemo());
-            if (claimIds != null) {
-                claimIds.forEach(id -> events.publishEvent(new ClaimSubmittedEvent(id)));
+            List<Seeded> seeded = tx.execute(s -> seedDemo());
+            if (seeded == null) return;
+            // Score each demo claim now (not in the background) so the history reads in order:
+            // submitted -> checked -> decided.
+            for (Seeded c : seeded) {
+                riskScoringWorker.score(c.id());
+                tx.executeWithoutResult(s -> {
+                    auditLogRepository.backdate(c.id(), "CLAIM_SUBMITTED", c.filedAt());
+                    auditLogRepository.backdate(c.id(), "RISK_SCORED", c.filedAt().plusMinutes(1));
+                    if (c.decidedAt() != null) {
+                        auditLogRepository.backdate(c.id(), "CLAIM_APPROVED", c.decidedAt());
+                        auditLogRepository.backdate(c.id(), "CLAIM_REJECTED", c.decidedAt());
+                    }
+                });
             }
         }
     }
@@ -80,7 +92,9 @@ public class DataSeeder implements ApplicationRunner {
         log.info("Created bootstrap admin {}", admin.getEmail());
     }
 
-    private List<Long> seedDemo() {
+    private record Seeded(Long id, LocalDateTime filedAt, LocalDateTime decidedAt) {}
+
+    private List<Seeded> seedDemo() {
         if (customerRepository.count() > 0 || userRepository.existsByEmailIgnoreCase("adjuster@demo.icms")) {
             return List.of();
         }
@@ -105,7 +119,7 @@ public class DataSeeder implements ApplicationRunner {
         Policy aHealth = policy("HLT-2026-0004", "HEALTH", 400000, 15000, today.minusDays(20), today.plusMonths(11), arjun);
         Policy nTravel = policy("TRV-2026-0005", "TRAVEL", 200000, 4000, today.minusMonths(4), today.plusMonths(8), neha);
 
-        List<Long> ids = new ArrayList<>();
+        List<Seeded> ids = new ArrayList<>();
         ids.add(claim(pHealth, 42000, 150, Claim.ClaimStatus.APPROVED,
             "Admitted to Fortis Hospital for 3 days with dengue fever. Treatment by Dr. Rao included IV fluids, platelet monitoring and medication. Hospital bills and discharge summary attached."));
         ids.add(claim(pAuto, 38500, 95, Claim.ClaimStatus.APPROVED,
@@ -141,7 +155,7 @@ public class DataSeeder implements ApplicationRunner {
             .startDate(start).endDate(end).status(Policy.PolicyStatus.ACTIVE).customer(c).build());
     }
 
-    private Long claim(Policy p, long amount, int daysAgo, Claim.ClaimStatus status, String description) {
+    private Seeded claim(Policy p, long amount, int daysAgo, Claim.ClaimStatus status, String description) {
         LocalDateTime when = LocalDateTime.now().minusDays(daysAgo);
         Claim c = Claim.builder().policy(p).claimAmount(BigDecimal.valueOf(amount))
             .incidentDate(when.minusDays(2)).description(description).status(status)
@@ -163,6 +177,6 @@ public class DataSeeder implements ApplicationRunner {
                 status == Claim.ClaimStatus.APPROVED ? "CLAIM_APPROVED" : "CLAIM_REJECTED",
                 "Claim", saved.getId(), c.getReviewNotes());
         }
-        return saved.getId();
+        return new Seeded(saved.getId(), when, c.getReviewedAt());
     }
 }
