@@ -3,7 +3,7 @@
 # so the browser and the API share one origin (no CORS needed in production).
 
 # ---- 1. Build the frontend ----
-FROM node:22-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /web
 COPY insurance-frontend/package.json insurance-frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
