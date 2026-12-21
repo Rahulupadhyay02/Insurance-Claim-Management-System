@@ -34,6 +34,7 @@ export interface Customer {
   phone: string;
   address: string | null;
   createdAt: string;
+  hasLogin: boolean | null;
 }
 
 export interface Policy {

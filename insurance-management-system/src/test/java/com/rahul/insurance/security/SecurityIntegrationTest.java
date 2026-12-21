@@ -261,6 +261,40 @@ class SecurityIntegrationTest {
             .andExpect(status().isBadRequest());
     }
 
+    @Test
+    @DisplayName("Admin can give an existing customer record a login; others cannot")
+    void adminCreatesLoginForExistingCustomer() throws Exception {
+        Customer legacy = customers.save(Customer.builder().firstName("Old").lastName("Record")
+            .email("legacy@test.dev").phone("9000000009").build());
+        String body = body(Map.of("temporaryPassword", PASSWORD));
+
+        mvc.perform(post("/api/admin/customers/" + legacy.getId() + "/login").header("Authorization", bearer(login("adjuster@test.dev")))
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/admin/customers/" + legacy.getId() + "/login").header("Authorization", bearer(login("admin@test.dev")))
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.role").value("CUSTOMER"))
+            .andExpect(jsonPath("$.customerId").value(legacy.getId()));
+
+        login("legacy@test.dev");
+
+        mvc.perform(post("/api/admin/customers/" + legacy.getId() + "/login").header("Authorization", bearer(login("admin@test.dev")))
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Self sign-up cannot take over an existing customer record")
+    void signupCannotClaimExistingRecord() throws Exception {
+        customers.save(Customer.builder().firstName("Old").lastName("Record").email("legacy2@test.dev").phone("9000000008").build());
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(body(Map.of("firstName", "Mallory", "lastName", "M", "email", "legacy2@test.dev",
+                    "phone", "9000000007", "password", PASSWORD))))
+            .andExpect(status().isBadRequest());
+    }
+
     // ── File upload ─────────────────────────────────────────────────────
 
     @Test

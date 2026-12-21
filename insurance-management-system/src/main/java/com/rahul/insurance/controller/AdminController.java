@@ -34,6 +34,19 @@ public class AdminController {
         return ResponseEntity.status(HttpStatus.CREATED).body(userService.createStaff(request));
     }
 
+    public record CustomerLoginRequest(
+        @jakarta.validation.constraints.NotBlank
+        @jakarta.validation.constraints.Size(min = 8, max = 72, message = "Password must be 8 to 72 characters")
+        @jakarta.validation.constraints.Pattern(regexp = PasswordRules.REGEX, message = PasswordRules.MESSAGE)
+        String temporaryPassword) {}
+
+    /** Create a sign-in for an existing customer record (e.g. data from before v2). */
+    @PostMapping("/customers/{customerId}/login")
+    public ResponseEntity<UserResponse> createCustomerLogin(@PathVariable Long customerId,
+                                                           @Valid @RequestBody CustomerLoginRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(userService.createCustomerLogin(customerId, request.temporaryPassword()));
+    }
+
     @PutMapping("/users/{id}/status")
     public UserResponse setStatus(@PathVariable Long id, @Valid @RequestBody UpdateUserStatusRequest request) {
         return userService.setEnabled(id, request.enabled());

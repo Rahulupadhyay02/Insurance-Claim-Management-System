@@ -54,8 +54,9 @@ public class CustomerService {
 
     @Transactional(readOnly = true)
     public List<CustomerResponse> getAllCustomers() {
+        var withLogin = userRepository.findLinkedCustomerIds();
         return customerRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt")).stream()
-            .map(CustomerResponse::from).toList();
+            .map(c -> CustomerResponse.from(c, withLogin.contains(c.getId()))).toList();
     }
 
     @Transactional(readOnly = true)
