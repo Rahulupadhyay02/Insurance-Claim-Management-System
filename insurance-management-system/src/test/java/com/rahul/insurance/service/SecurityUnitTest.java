@@ -68,6 +68,23 @@ class SecurityUnitTest {
     }
 
     @Test
+    @DisplayName("LLM scores that contradict the model's own credibility label are corrected")
+    void reconcilesFlippedLlmScores() {
+        // The bug seen in real logs: believable claims scored 90, suspicious ones 12.
+        assertEquals(10.0, RiskAssessmentService.reconcileScore(90, "HIGH").score());
+        assertTrue(RiskAssessmentService.reconcileScore(90, "HIGH").corrected());
+        assertEquals(88.0, RiskAssessmentService.reconcileScore(12, "SUSPICIOUS").score());
+        // Consistent answers are left alone.
+        assertEquals(15.0, RiskAssessmentService.reconcileScore(15, "HIGH").score());
+        assertFalse(RiskAssessmentService.reconcileScore(15, "HIGH").corrected());
+        assertEquals(80.0, RiskAssessmentService.reconcileScore(80, "SUSPICIOUS").score());
+        assertEquals(50.0, RiskAssessmentService.reconcileScore(50, "MODERATE").score());
+        // Slightly off answers are pulled into the label's band.
+        assertEquals(34.0, RiskAssessmentService.reconcileScore(45, "HIGH").score());
+        assertEquals(65.0, RiskAssessmentService.reconcileScore(50, "SUSPICIOUS").score());
+    }
+
+    @Test
     @DisplayName("File type is detected from bytes, not from the name")
     void detectsFileTypeFromBytes() {
         assertEquals(FileTypeDetector.PDF, FileTypeDetector.detect("%PDF-1.4 rest".getBytes()).orElseThrow());
