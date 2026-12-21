@@ -1,52 +1,34 @@
 #!/bin/bash
+# Local development: backend on :8080, frontend on :5173 (with hot reload).
+#
+#   ./start.sh          use MySQL settings from .env
+#   ./start.sh demo     no database needed: in-memory H2 + demo accounts
+set -e
 
-# Load environment variables from .env file
 if [ -f .env ]; then
-  export $(grep -v '^#' .env | xargs)
-  echo "✅ Loaded environment variables from .env"
-else
-  echo "⚠️ .env file not found"
+  set -a; source .env; set +a
+  echo "Loaded settings from .env"
 fi
 
-echo "=================================================="
-echo "🛡️ Starting Insurance Claim Management System"
-echo "=================================================="
-echo "🔑 Groq API Key: ${GROQ_API_KEY:0:8}..."
-echo "🤖 Groq Model:   ${GROQ_API_MODEL:-openai/gpt-oss-120b}"
-echo "🗄️ MySQL Port:   ${MYSQL_PORT:-3307}"
-echo "=================================================="
-
-# Ensure MySQL is accessible on configured port
-MYSQL_P=${MYSQL_PORT:-3307}
-if ! nc -z 127.0.0.1 $MYSQL_P 2>/dev/null; then
-  echo "🗄️ Starting MySQL instance on port $MYSQL_P..."
-  /opt/homebrew/opt/mysql/bin/mysqld --port=$MYSQL_P --mysqlx=0 --socket=/tmp/mysql${MYSQL_P}.sock --datadir=/opt/homebrew/var/mysql > /dev/null 2>&1 &
-  sleep 2
+PROFILE_ARG=""
+if [ "$1" == "demo" ]; then
+  PROFILE_ARG="-Dspring-boot.run.profiles=demo"
+  echo "Demo mode: in-memory database with demo accounts"
 fi
 
-# Kill any existing processes on 8080 or 5173
-lsof -ti:8080 | xargs kill -9 2>/dev/null
-lsof -ti:5173 | xargs kill -9 2>/dev/null
+stop() { kill $BACKEND_PID $FRONTEND_PID 2>/dev/null; exit; }
+trap stop INT TERM
 
-echo "☕ Starting Spring Boot Backend (Port 8080)..."
-cd "insurance-management-system"
-./mvnw spring-boot:run > ../backend.log 2>&1 &
+echo "Starting backend on http://localhost:8080 (logs: backend.log)"
+(cd insurance-management-system && ./mvnw -q spring-boot:run $PROFILE_ARG > ../backend.log 2>&1) &
 BACKEND_PID=$!
-cd ..
 
-echo "⚡ Starting React Frontend (Port 5173)..."
-cd "insurance-frontend"
-npm run dev &
+echo "Starting frontend on http://localhost:5173"
+(cd insurance-frontend && npm install --silent && npm run dev) &
 FRONTEND_PID=$!
-cd ..
 
 echo ""
-echo "🚀 Application is launching!"
-echo "   - React Frontend: http://localhost:5173"
-echo "   - Spring Backend: http://localhost:8080"
-echo "   - Backend Logs:   tail -f backend.log"
-echo ""
-echo "Press Ctrl+C to stop all servers."
-
-trap "kill $BACKEND_PID $FRONTEND_PID 2>/dev/null; exit" INT
+echo "  App:      http://localhost:5173"
+echo "  API docs: http://localhost:8080/swagger-ui.html"
+echo "  Press Ctrl+C to stop."
 wait
