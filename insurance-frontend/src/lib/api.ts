@@ -126,6 +126,8 @@ export const api = {
       request<User>('POST', '/admin/users', data),
     setEnabled: (id: number, enabled: boolean) => request<User>('PUT', `/admin/users/${id}/status`, { enabled }),
     unlock: (id: number) => request<User>('POST', `/admin/users/${id}/unlock`),
+    createCustomerLogin: (customerId: number, temporaryPassword: string) =>
+      request<User>('POST', `/admin/customers/${customerId}/login`, { temporaryPassword }),
     audit: (q: { action?: string; actor?: string; page?: number; size?: number }) =>
       request<Page<AuditLog>>('GET', '/admin/audit-logs' + qs(q)),
   },

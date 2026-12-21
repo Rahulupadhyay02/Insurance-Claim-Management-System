@@ -1,6 +1,8 @@
 package com.rahul.insurance.service;
 
 import com.rahul.insurance.dto.CreateStaffRequest;
+import com.rahul.insurance.entity.Customer;
+import com.rahul.insurance.repository.CustomerRepository;
 import com.rahul.insurance.dto.UserResponse;
 import com.rahul.insurance.entity.User;
 import com.rahul.insurance.exception.BusinessException;
@@ -25,6 +27,7 @@ import java.util.Objects;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final CustomerRepository customerRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
     private final CurrentUser currentUser;
@@ -49,6 +52,32 @@ public class UserService {
             .role(request.role())
             .build());
         auditService.record("USER_CREATED", "User", user.getId(), "Created " + user.getRole() + " account " + email);
+        return UserResponse.from(user);
+    }
+
+    /**
+     * Gives an existing customer record (for example, one created before logins existed)
+     * a sign-in, using the email on file. Only an admin can do this, because the admin
+     * has checked who the person is. Self sign-up cannot take over an existing record.
+     */
+    public UserResponse createCustomerLogin(Long customerId, String temporaryPassword) {
+        Customer customer = customerRepository.findById(customerId)
+            .orElseThrow(() -> new ResourceNotFoundException("Customer", customerId));
+        if (userRepository.existsByCustomerId(customerId)) {
+            throw new BusinessException("This customer already has a login");
+        }
+        String email = AuthService.normalize(customer.getEmail());
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new BusinessException("Another account already uses " + email);
+        }
+        User user = userRepository.save(User.builder()
+            .email(email)
+            .fullName(customer.getFirstName() + " " + customer.getLastName())
+            .passwordHash(passwordEncoder.encode(temporaryPassword))
+            .role(User.Role.CUSTOMER)
+            .customer(customer)
+            .build());
+        auditService.record("USER_CREATED", "User", user.getId(), "Login created for existing customer " + customerId);
         return UserResponse.from(user);
     }
 

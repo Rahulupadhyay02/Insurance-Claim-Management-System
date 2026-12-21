@@ -26,5 +26,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByCustomerId(Long customerId);
 
+    boolean existsByCustomerId(Long customerId);
+
+    @Query("SELECT u.customer.id FROM User u WHERE u.customer IS NOT NULL")
+    java.util.Set<Long> findLinkedCustomerIds();
+
     List<User> findAllByOrderByCreatedAtDesc();
 }
