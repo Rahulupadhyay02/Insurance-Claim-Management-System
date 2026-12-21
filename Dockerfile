@@ -13,7 +13,7 @@ ENV VITE_SHOW_DEMO_LOGINS=$VITE_SHOW_DEMO_LOGINS
 RUN npm run build
 
 # ---- 2. Build the backend (with the frontend inside) ----
-FROM maven:3.9-eclipse-temurin-21 AS api
+FROM maven:3.10.2-eclipse-temurin-27 AS api
 WORKDIR /api
 COPY insurance-management-system/pom.xml ./
 RUN mvn -q -B dependency:go-offline
