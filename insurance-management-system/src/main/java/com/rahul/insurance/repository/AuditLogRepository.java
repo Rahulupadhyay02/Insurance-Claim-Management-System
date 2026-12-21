@@ -13,6 +13,11 @@ import java.util.List;
 @Repository
 public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
+    /** Demo data only: give seeded history realistic timestamps. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE AuditLog a SET a.createdAt = :when WHERE a.entityType = 'Claim' AND a.entityId = :id AND a.action = :action")
+    void backdate(@Param("id") Long id, @Param("action") String action, @Param("when") java.time.LocalDateTime when);
+
     List<AuditLog> findByEntityTypeAndEntityIdOrderByCreatedAtAsc(String entityType, Long entityId);
 
     @Query("""

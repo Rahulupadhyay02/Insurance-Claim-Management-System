@@ -98,7 +98,10 @@ public class ClaimService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ClaimResponse> search(Claim.ClaimStatus status, Claim.RiskLevel risk, String q,
+    /**
+     * @param status a claim status, "OPEN" for pending + in review, or null for all
+     */
+    public PageResponse<ClaimResponse> search(String status, Claim.RiskLevel risk, String q,
                                               int page, int size, String sort, String direction) {
         AuthUser user = currentUser.get();
         Long customerFilter = user.isStaff() ? null : user.customerId();
@@ -108,7 +111,17 @@ public class ClaimService {
 
         var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
             Sort.by(dir, field).and(Sort.by(Sort.Direction.DESC, "id")));
-        return PageResponse.of(claimRepository.search(customerFilter, status, risk, query, pageable),
+        boolean openOnly = "OPEN".equalsIgnoreCase(status);
+        Claim.ClaimStatus exact = null;
+        if (status != null && !status.isBlank() && !openOnly) {
+            try {
+                exact = Claim.ClaimStatus.valueOf(status.trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new BusinessException("Unknown status: " + status);
+            }
+        }
+        return PageResponse.of(claimRepository.search(customerFilter, exact, openOnly,
+                List.of(Claim.ClaimStatus.PENDING, Claim.ClaimStatus.UNDER_REVIEW), risk, query, pageable),
             c -> ClaimResponse.from(c, user.isStaff()));
     }
 
