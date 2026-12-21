@@ -41,7 +41,7 @@ class AnomalyAndRiskEngineTest {
     void setUp() {
         anomalyAssessmentService = new AnomalyAssessmentService(claimRepository);
         objectMapper = new ObjectMapper();
-        riskAssessmentService = new RiskAssessmentService(anomalyAssessmentService, objectMapper);
+        riskAssessmentService = new RiskAssessmentService(anomalyAssessmentService, objectMapper, com.rahul.insurance.config.RiskProperties.defaults());
 
         testCustomer = Customer.builder()
                 .id(1L)
